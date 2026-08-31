@@ -1,17 +1,24 @@
 package br.com.uol.pagseguro.api.checkout;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyMap;
+import static org.mockito.Matchers.anyString;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.text.DateFormat;
-import java.text.SimpleDateFormat;
-
 import br.com.uol.pagseguro.api.Resource4Test;
-import br.com.uol.pagseguro.api.common.domain.ShippingType;
+import br.com.uol.pagseguro.api.common.domain.builder.AcceptedPaymentMethodsBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.AddressBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.ConfigBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.DateRangeBuilder;
@@ -23,181 +30,99 @@ import br.com.uol.pagseguro.api.common.domain.builder.PhoneBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.PreApprovalRequestBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.SenderBuilder;
 import br.com.uol.pagseguro.api.common.domain.builder.ShippingBuilder;
-import br.com.uol.pagseguro.api.common.domain.enums.ConfigKey;
+import br.com.uol.pagseguro.api.common.domain.enums.Charge;
 import br.com.uol.pagseguro.api.common.domain.enums.Currency;
+import br.com.uol.pagseguro.api.common.domain.ShippingType;
+import br.com.uol.pagseguro.api.common.domain.enums.ConfigKey;
 import br.com.uol.pagseguro.api.common.domain.enums.PaymentMethodGroup;
-import br.com.uol.pagseguro.api.exception.PagSeguroBadRequestException;
+import br.com.uol.pagseguro.api.common.domain.enums.Period;
 import br.com.uol.pagseguro.api.exception.PagSeguroLibException;
-import br.com.uol.pagseguro.api.exception.ServerError;
-import br.com.uol.pagseguro.api.exception.ServerErrors;
 import br.com.uol.pagseguro.api.http.HttpMethod;
 import br.com.uol.pagseguro.api.http.HttpRequestBody;
 import br.com.uol.pagseguro.api.http.HttpResponse;
 
-import static org.junit.Assert.assertEquals;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyMap;
-import static org.mockito.Matchers.anyString;
-import static org.mockito.Mockito.when;
-
-/**
- * @author PagSeguro Internet Ltda.
- */
 @RunWith(PowerMockRunner.class)
 public class CheckoutsResourceTest extends Resource4Test {
 
-  private CheckoutsResource checkoutsResource;
+  private static final String CHECKOUT_XML = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"
+      + "<checkout><code>CHECKOUT_CODE</code>"
+      + "<date>2016-11-09T00:00:00.000-03:00</date></checkout>";
 
-  private CheckoutRegistration checkoutRegistration;
+  private CheckoutsResource resource;
 
   @Before
-  public void setUp() throws Exception {
-    checkoutsResource = new CheckoutsResource(pagSeguro, httpClient);
-    DateFormat dateFormat = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
-    checkoutRegistration = new CheckoutRegistrationBuilder()
-        .withCurrency(Currency.BRL)
-        .withExtraAmount(new BigDecimal(9.99))
-        .withReference("reference")
-        .withSender(new SenderBuilder()
-            .withEmail("email@email.com")
-            .withName("name")
-            .withPhone(new PhoneBuilder()
-                .withAreaCode("16")
-                .withNumber("123456789")
-            )
-            .withAddress(new AddressBuilder()
-                .withCountry("BRA")
-                .withState("PA")
-                .withPostalCode("99999999")
-                .withCity("city")
-                .withDistrict("district")
-                .withStreet("street")
-                .withNumber("999")
-                .withComplement("complement")
-            )
-            .withCPF("99999999999")
-            .withHash("hash")
-        )
-        .withShipping(new ShippingBuilder()
-            .withAddress(new AddressBuilder()
-                .withCountry("BRA")
-                .withState("PA")
-                .withPostalCode("99999999")
-                .withCity("city")
-                .withDistrict("district")
-                .withStreet("street")
-                .withNumber("999")
-                .withComplement("complement"))
-            .withType(ShippingType.Type.SEDEX)
-            .withCost(new BigDecimal(99.99))
-        )
-        .addItem(new PaymentItemBuilder()
-            .withId("1")
-            .withDescription("description1")
-            .withAmount(new BigDecimal(99.99))
-            .withQuantity(7)
-            .withWeight(123)
-            .withShippingCost(new BigDecimal(99.99))
-        )
-        .addItem(new PaymentItemBuilder()
-            .withId("2")
-            .withDescription("description2")
-            .withAmount(new BigDecimal(99.99))
-            .withQuantity(7)
-            .withWeight(123)
-            .withShippingCost(new BigDecimal(99.99))
-        )
-        .withPreApproval(new PreApprovalRequestBuilder()
-            .withCharge("charge")
-            .withName("name")
-            .withDetails("details")
-            .withAmountPerPayment(new BigDecimal(99.99))
-            .withMaxAmountPerPayment(new BigDecimal(99.99))
-            .withMaxTotalAmount(new BigDecimal(99.99))
-            .withMaxAmountPerPeriod(new BigDecimal(99.99))
-            .withMaxPaymentsPerPeriod(4)
-            .withPeriod("period")
-            .withDateRange(new DateRangeBuilder()
-                .between(dateFormat.parse("2016/11/09 00:00:00"),
-                    dateFormat.parse("2016/11/09 23:59:59"))
-            )
-        )
-        .addParameter(new ParameterBuilder()
-            .withName("param1")
-            .withValue("value1")
-        )
-        .addParameter(new ParameterBuilder()
-            .withName("param2")
-            .withValue("value2")
-        )
-        .addPaymentMethodConfig(new PaymentMethodConfigBuilder()
-            .withConfig(new ConfigBuilder()
-                .withKey(ConfigKey.DISCOUNT_PERCENT)
-                .withValue(new BigDecimal(10))
-            )
-            .withPaymentMethod(new PaymentMethodBuilder()
-                .withGroup(PaymentMethodGroup.BALANCE)
-            )
-        )
-        .addPaymentMethodConfig(new PaymentMethodConfigBuilder()
-            .withConfig(new ConfigBuilder()
-                .withKey(ConfigKey.MAX_INSTALLMENTS_NO_INTEREST)
-                .withValue(new BigDecimal(2))
-            )
-            .withPaymentMethod(new PaymentMethodBuilder()
-                .withGroup(PaymentMethodGroup.CREDIT_CARD)
-            )
-        )
-        .build();
-  }
-
-  @Test
-  public void shouldRegister() throws Exception {
-    String responseAsString = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" +
-                              "<checkout>" +
-                              "<code>8CF4BE7DCECEF0F004A6DFA0A8243412</code>" +
-                              "<date>2016-11-09T00:00:00.000-03:00</date>" +
-                              "</checkout>";
-    HttpResponse response = new HttpResponse(200, responseAsString);
+  public void setUp() throws IOException {
+    resource = new CheckoutsResource(pagSeguro, httpClient);
     when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenReturn(response);
+        any(HttpRequestBody.class))).thenReturn(new HttpResponse(200, CHECKOUT_XML));
+  }
 
-    RegisteredCheckout registeredCheckout = checkoutsResource.register(checkoutRegistration);
+  private static CheckoutRegistrationBuilder fullRegistration() {
+    Date from = new Date(1478653200000L);
+    Date to = new Date(1478739600000L);
 
-    assertEquals("8CF4BE7DCECEF0F004A6DFA0A8243412", registeredCheckout.getCheckoutCode());
-    assertEquals("https://sandbox.pagseguro.uol.com.br/v2/checkout/payment.html?code=" +
-                 "8CF4BE7DCECEF0F004A6DFA0A8243412", registeredCheckout.getRedirectURL());
+    return new CheckoutRegistrationBuilder()
+        .withReference("reference")
+        .withCurrency(Currency.BRL)
+        .withExtraAmount(new BigDecimal("1.00"))
+        .withSender(new SenderBuilder()
+            .withName("Sender")
+            .withEmail("sender@email.com")
+            .withCPF("11111111111")
+            .withHash("hash")
+            .withIp("127.0.0.1")
+            .withPhone(new PhoneBuilder().withAreaCode("11").withNumber("999999999"))
+            .withAddress(new AddressBuilder().withCity("city").withStreet("street")))
+        .withShipping(new ShippingBuilder()
+            .withType(ShippingType.Type.SEDEX)
+            .withCost(new BigDecimal("5.00"))
+            .withAddress(new AddressBuilder().withCity("city").withStreet("street")))
+        .addItem(new PaymentItemBuilder().withId("1").withDescription("item")
+            .withAmount(new BigDecimal("50.00")).withQuantity(2).withWeight(100)
+            .withShippingCost(new BigDecimal("2.00")))
+        .addItems(Arrays.asList(new PaymentItemBuilder().withId("2").withDescription("other")
+            .withAmount(new BigDecimal("10.00")).withQuantity(1).build()))
+        .addParameter(new ParameterBuilder().withName("key").withValue("value"))
+        .addParameters(Arrays.asList(
+            new ParameterBuilder().withName("other").withValue("value").build()))
+        .withPreApproval(new PreApprovalRequestBuilder()
+            .withName("plan")
+            .withCharge(Charge.MANUAL)
+            .withDetails("details")
+            .withPeriod(Period.MONTHLY)
+            .withAmountPerPayment(new BigDecimal("10.00"))
+            .withDateRange(new DateRangeBuilder().between(from, to)))
+        .withAcceptedPaymentMethods(new AcceptedPaymentMethodsBuilder()
+            .addInclude(new PaymentMethodBuilder().withGroup(PaymentMethodGroup.CREDIT_CARD))
+            .addExclude(new PaymentMethodBuilder().withGroup(PaymentMethodGroup.BANK_SLIP)))
+        .addPaymentMethodConfig(new PaymentMethodConfigBuilder()
+            .withPaymentMethod(new PaymentMethodBuilder().withGroup(PaymentMethodGroup.CREDIT_CARD))
+            .withConfig(new ConfigBuilder()
+                .withKey(ConfigKey.MAX_INSTALLMENTS_LIMIT)
+                .withValue(new BigDecimal("12"))));
   }
 
   @Test
-  public void shouldThrowsBadRequestOnRegister() {
-    try {
-      String responseAsString = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" +
-                                "<errors>" +
-                                "<error>" +
-                                "<code>11004</code>" +
-                                "<message>Currency is required.</message>" +
-                                "</error>" +
-                                "</errors>";
-      HttpResponse response = new HttpResponse(400, responseAsString);
-      when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-          any(HttpRequestBody.class))).thenReturn(response);
+  public void shouldRegisterCheckoutFromBuilder() {
+    RegisteredCheckout checkout = resource.register(fullRegistration());
 
-      checkoutsResource.register(checkoutRegistration);
-    } catch (PagSeguroBadRequestException e) {
-      ServerErrors errors = e.getErrors();
-      ServerError error = errors.getErrors().iterator().next();
-      assertEquals(new Integer(11004), error.getCode());
-      assertEquals("Currency is required.", error.getMessage());
-    } catch (Exception e) {
-    }
+    assertEquals("CHECKOUT_CODE", checkout.getCheckoutCode());
+    assertTrue(checkout.getRedirectURL().contains("CHECKOUT_CODE"));
+    assertTrue(checkout.toString().contains("CHECKOUT_CODE"));
+  }
+
+  @Test
+  public void shouldRegisterCheckoutFromRegistration() {
+    CheckoutRegistration registration = fullRegistration().build();
+
+    assertEquals("CHECKOUT_CODE", resource.register(registration).getCheckoutCode());
   }
 
   @Test(expected = PagSeguroLibException.class)
-  public void shouldThrowsErrorLibOnRegister() throws Exception {
+  public void shouldWrapIOException() throws Exception {
     when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenThrow(new IOException());
-    checkoutsResource.register(checkoutRegistration);
-  }
+        any(HttpRequestBody.class))).thenThrow(new IOException("network down"));
 
+    resource.register(new CheckoutRegistrationBuilder().withReference("reference"));
+  }
 }

@@ -6,6 +6,7 @@ apply plugin: 'idea'
 apply plugin: 'eclipse'
 apply plugin: 'maven'
 apply plugin: 'signing'
+apply plugin: 'jacoco'
 
 sourceCompatibility = 1.6
 
@@ -13,12 +14,76 @@ repositories {
     mavenCentral()
 }
 
+jacoco {
+    toolVersion = '0.8.7'
+}
+
+test {
+    // The SDK parses PagSeguro timestamps that carry a fixed -02:00/-03:00 offset,
+    // so the JVM timezone has to be pinned for the assertions to be deterministic.
+    systemProperty 'user.timezone', 'America/Sao_Paulo'
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.enabled = true
+        html.enabled = true
+    }
+}
+
+// Classes instrumented on the fly by PowerMock (@PrepareForTest) are invisible to the
+// JaCoCo agent and always report 0%, so they are kept out of the coverage gate.
+def powerMockInstrumentedClasses = [
+        'br/com/uol/pagseguro/api/http/JSEHttpClient*',
+        'br/com/uol/pagseguro/api/http/AuthenticatedHttpClient*',
+        'br/com/uol/pagseguro/api/credential/DefaultCredentialProviderChain*',
+        'br/com/uol/pagseguro/api/credential/JVMEnvVariableCredentialProvider*',
+        'br/com/uol/pagseguro/api/credential/SystemEnvVariableCredentialProvider*',
+        'br/com/uol/pagseguro/api/environment/DefaultEnvironmentProviderChain*',
+        'br/com/uol/pagseguro/api/environment/JVMEnvVariableEnvironmentProvider*',
+        'br/com/uol/pagseguro/api/environment/SystemEnvVariableEnvironmentProvider*'
+]
+
+// The Ant-based verification task analyses whole class directories, so the gate runs
+// against a copy of the compiled classes without the PowerMock-instrumented ones.
+task gatedClasses(type: Copy) {
+    dependsOn classes
+    from(sourceSets.main.output.classesDirs) {
+        exclude powerMockInstrumentedClasses
+    }
+    into "${buildDir}/classes/gated"
+}
+
+// The default jacocoTestCoverageVerification task ignores a customised classDirectories
+// value on this Gradle version, so the gate is a dedicated task over the filtered classes.
+task jacocoCoverageGate(type: JacocoCoverageVerification) {
+    dependsOn gatedClasses, test
+    executionData test
+    sourceDirectories = files(sourceSets.main.java.srcDirs)
+    classDirectories = files("${buildDir}/classes/gated")
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.95
+            }
+        }
+    }
+}
+
+check.dependsOn jacocoCoverageGate
+
 dependencies {
     testCompile(group: 'junit', name: 'junit', version: '4.11')
     testCompile(group: 'org.mockito', name: 'mockito-all', version: '1.10.19')
     testCompile(group: 'org.powermock', name: 'powermock-module-junit4', version: '1.6.6')
     testCompile(group: 'org.powermock', name: 'powermock-api-mockito', version: '1.6.6')
     testCompile(group: 'javax.servlet', name: 'javax.servlet-api', version: '3.1.0')
+    testCompile(group: 'org.slf4j', name: 'slf4j-api', version: '1.7.21')
+    testCompile(group: 'commons-logging', name: 'commons-logging', version: '1.2')
     compileOnly(group: 'javax.servlet', name: 'javax.servlet-api', version: '3.1.0')
     compileOnly(group: 'org.slf4j', name: 'slf4j-api', version: '1.7.21')
     compileOnly(group: 'commons-logging', name: 'commons-logging', version: '1.2')
@@ -85,4 +150,3 @@ artifacts {
 //signing {
 //    sign configurations.archives
 //}
-

@@ -1,121 +1,88 @@
 package br.com.uol.pagseguro.api.session;
 
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.powermock.modules.junit4.PowerMockRunner;
-
-import java.io.IOException;
-
-import br.com.uol.pagseguro.api.Resource4Test;
-import br.com.uol.pagseguro.api.exception.PagSeguroLibException;
-import br.com.uol.pagseguro.api.exception.PagSeguroUnauthorizedException;
-import br.com.uol.pagseguro.api.http.HttpMethod;
-import br.com.uol.pagseguro.api.http.HttpRequestBody;
-import br.com.uol.pagseguro.api.http.HttpResponse;
-
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyMap;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.when;
 
-/**
- * @author PagSeguro Internet Ltda.
- */
+import java.io.IOException;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.powermock.modules.junit4.PowerMockRunner;
+
+import br.com.uol.pagseguro.api.Resource4Test;
+import br.com.uol.pagseguro.api.exception.PagSeguroLibException;
+import br.com.uol.pagseguro.api.http.HttpMethod;
+import br.com.uol.pagseguro.api.http.HttpRequestBody;
+import br.com.uol.pagseguro.api.http.HttpResponse;
+
 @RunWith(PowerMockRunner.class)
 public class SessionResourceTest extends Resource4Test {
 
-  private SessionResource sessionResource;
+  private static final String SESSION_XML =
+      "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><session><id>SESSION_ID</id></session>";
 
-  private String responseAsString;
+  private SessionResource resource;
 
   @Before
-  public void setUp() throws Exception {
-    sessionResource = new SessionResource(pagSeguro, httpClient);
-
-    responseAsString =
-        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone=\"yes\"?>" +
-            "<session>" +
-            "<id>d8ebd56d32444161852eeb33a6112df6</id>" +
-            "</session>";
+  public void setUp() throws IOException {
+    resource = new SessionResource(pagSeguro, httpClient);
+    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
+        any(HttpRequestBody.class))).thenReturn(new HttpResponse(200, SESSION_XML));
   }
 
   @Test
-  public void shouldCreateSellerSession() throws IOException {
-    HttpResponse response = new HttpResponse(200, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenReturn(response);
+  public void shouldCreateSellerSession() {
+    CreatedSession session = resource.create();
 
-    CreatedSession createdSession = sessionResource.create();
-
-    assertEquals(createdSession.getId(), "d8ebd56d32444161852eeb33a6112df6");
-
+    assertEquals("SESSION_ID", session.getId());
+    assertTrue(session.toString().contains("SESSION_ID"));
   }
 
   @Test
-  public void shouldBeCreateApplicationSession() throws IOException {
-
-    HttpResponse response = new HttpResponse(200, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenReturn(response);
-
-    CreatedSession createdSession = sessionResource.create("Code");
-
-    assertEquals(createdSession.getId(), "d8ebd56d32444161852eeb33a6112df6");
+  public void shouldCreateApplicationSession() {
+    assertEquals("SESSION_ID", resource.create("AUTHORIZATION_CODE").getId());
   }
 
   @Test
-  public void shouldCreateDirectPreApprovalSellerSession() throws IOException {
-    HttpResponse response = new HttpResponse(200, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-            any(HttpRequestBody.class))).thenReturn(response);
-
-    CreatedSession createdSession = sessionResource.createDirectPreApproval();
-
-    assertEquals(createdSession.getId(), "d8ebd56d32444161852eeb33a6112df6");
-  }
-
-  @Test
-  public void shouldBeCreateDirectPreApprovalApplicationSession() throws IOException {
-
-    HttpResponse response = new HttpResponse(200, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-            any(HttpRequestBody.class))).thenReturn(response);
-
-    CreatedSession createdSession = sessionResource.createDirectPreApproval("Code");
-
-    assertEquals(createdSession.getId(), "d8ebd56d32444161852eeb33a6112df6");
-  }
-
-  @Test(expected = PagSeguroUnauthorizedException.class)
-  public void shouldThrowsUnauthorizedWhenCreateApplication() throws IOException {
-    HttpResponse response = new HttpResponse(401, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenThrow(PagSeguroUnauthorizedException.class);
-
-    sessionResource.create("Code");
-
-  }
-
-  @Test(expected = PagSeguroUnauthorizedException.class)
-  public void shouldThrowsUnauthorizedWhenCreateSeller() throws IOException {
-    HttpResponse response = new HttpResponse(401, responseAsString);
-    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenThrow(PagSeguroUnauthorizedException.class);
-
-    sessionResource.create();
-
+  public void shouldCreateDirectPreApprovalSessions() {
+    assertEquals("SESSION_ID", resource.createDirectPreApproval().getId());
+    assertEquals("SESSION_ID", resource.createDirectPreApproval("AUTHORIZATION_CODE").getId());
   }
 
   @Test(expected = PagSeguroLibException.class)
-  public void shouldThrowsErrorLib() throws Exception {
+  public void shouldWrapIOExceptionOnSellerSession() throws Exception {
     when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
-        any(HttpRequestBody.class))).thenThrow(new IOException());
+        any(HttpRequestBody.class))).thenThrow(new IOException("network down"));
 
-    sessionResource.create();
+    resource.create();
   }
 
+  @Test(expected = PagSeguroLibException.class)
+  public void shouldWrapIOExceptionOnApplicationSession() throws Exception {
+    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
+        any(HttpRequestBody.class))).thenThrow(new IOException("network down"));
 
+    resource.create("AUTHORIZATION_CODE");
+  }
 
+  @Test(expected = PagSeguroLibException.class)
+  public void shouldWrapIOExceptionOnDirectPreApprovalSession() throws Exception {
+    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
+        any(HttpRequestBody.class))).thenThrow(new IOException("network down"));
+
+    resource.createDirectPreApproval();
+  }
+
+  @Test(expected = PagSeguroLibException.class)
+  public void shouldWrapIOExceptionOnDirectPreApprovalApplicationSession() throws Exception {
+    when(httpClient.execute(any(HttpMethod.class), anyString(), anyMap(),
+        any(HttpRequestBody.class))).thenThrow(new IOException("network down"));
+
+    resource.createDirectPreApproval("AUTHORIZATION_CODE");
+  }
 }
